@@ -106,3 +106,14 @@ public struct Gr4vyLogger {
         return maskedMessage
     }
 }
+
+extension Error {
+    /// What's safe to log about this error. An HTTP error's message can be the raw response body
+    /// (a proxy's HTML page, say), so only its status is logged. The error itself keeps the body.
+    var logDescription: String {
+        if case let .httpError(statusCode, _, _)? = self as? Gr4vyError {
+            return "API request failed with status \(statusCode)"
+        }
+        return localizedDescription
+    }
+}

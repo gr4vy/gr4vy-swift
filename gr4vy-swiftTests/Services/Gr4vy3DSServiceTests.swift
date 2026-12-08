@@ -313,6 +313,41 @@ final class Gr4vy3DSServiceTests: XCTestCase {
         XCTAssertFalse(result.authentication?.hasCancelled ?? true)
     }
 
+    func testVersioningErrorBodyThatIsNotJSONIsNotLogged() async throws {
+        // Given - the card PUT succeeds and the versioning GET gets a proxy's HTML 502 page
+        let page = "<html><body>502 Bad Gateway proxy-page-marker</body></html>"
+        let service = Gr4vy3DSService(setup: testSetup, session: ProxyErrorPageSession(page: page))
+        let cardData = Gr4vyCardData(paymentMethod: .card(CardPaymentMethod(
+            number: "4111111111111111",
+            expirationDate: "12/25",
+            securityCode: "123"
+        )))
+        var lines: [String] = []
+        let previousOutput = Gr4vyLogger.output
+        Gr4vyLogger.output = { lines.append($0) }
+        Gr4vyLogger.enable()
+        defer {
+            Gr4vyLogger.output = previousOutput
+            Gr4vyLogger.disable()
+        }
+
+        // When
+        let result = try await service.tokenize(
+            checkoutSessionId: "checkout_session_proxy_error",
+            cardData: cardData,
+            viewController: UIViewController(),
+            sdkMaxTimeoutMinutes: 5,
+            authenticate: true
+        )
+
+        // Then - authentication isn't attempted, and the log gives the status but not the page
+        XCTAssertTrue(result.tokenized)
+        XCTAssertFalse(result.authentication?.attempted ?? true)
+        let log = lines.joined(separator: "\n")
+        XCTAssertTrue(log.contains("Versioning failed: API request failed with status 502"), log)
+        XCTAssertFalse(log.contains("proxy-page-marker"), "Log contains the error body:\n\(log)")
+    }
+
     // MARK: - Tokenize With Authentication - Preferred Scheme & 204 No Content Tests
 
     /// Contract test only: versioning 204 (empty body) -> tokenized, `attempted == false`, no error, and
@@ -1905,5 +1940,21 @@ final class Gr4vy3DSServiceTests: XCTestCase {
         // Then - Each should be independent
         XCTAssertTrue(service1.debugMode == false)
         XCTAssertTrue(service2.debugMode == false)
+    }
+}
+
+/// Answers the card PUT with an empty 200 and every other request with a proxy's HTML 502 page.
+private final class ProxyErrorPageSession: URLSessionProtocol {
+    let page: String
+
+    init(page: String) {
+        self.page = page
+    }
+
+    func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+        let url = try XCTUnwrap(request.url)
+        let statusCode = request.httpMethod == "PUT" ? 200 : 502
+        let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: statusCode, httpVersion: nil, headerFields: nil))
+        return (statusCode == 200 ? Data() : Data(page.utf8), response)
     }
 }

@@ -70,6 +70,17 @@ final class Gr4vyTests: XCTestCase {
         XCTAssertEqual(decodingError.errorDescription, "Failed to process server response: Invalid JSON format")
     }
 
+    func testLogDescriptionLeavesOutAnHTTPErrorsMessage() {
+        let httpError = Gr4vyError.httpError(statusCode: 502, responseData: nil, message: "<html>Bad Gateway</html>")
+        XCTAssertEqual(httpError.logDescription, "API request failed with status 502")
+
+        let decodingError = Gr4vyError.decodingError("Invalid JSON format")
+        XCTAssertEqual(decodingError.logDescription, decodingError.localizedDescription)
+
+        let urlError = URLError(.notConnectedToInternet)
+        XCTAssertEqual(urlError.logDescription, urlError.localizedDescription)
+    }
+
     func testGr4vyErrorEquality() {
         // Test badURL errors
         let badURL1 = Gr4vyError.badURL("test.com")

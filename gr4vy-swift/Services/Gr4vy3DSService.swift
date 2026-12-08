@@ -420,7 +420,7 @@ final class Gr4vy3DSService {
                 preferredScheme: preferredScheme
             )
         } catch {
-            Gr4vyLogger.error("Versioning failed: \(error.localizedDescription)")
+            Gr4vyLogger.error("Versioning failed: \(error.logDescription)")
             return unattemptedAuthenticationResult()
         }
 
