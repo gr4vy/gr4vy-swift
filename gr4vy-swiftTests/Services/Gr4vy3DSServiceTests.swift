@@ -1906,4 +1906,226 @@ final class Gr4vy3DSServiceTests: XCTestCase {
         XCTAssertTrue(service1.debugMode == false)
         XCTAssertTrue(service2.debugMode == false)
     }
+
+    // MARK: - Tokenize In Progress Tests
+
+    private func makeCardData() -> Gr4vyCardData {
+        Gr4vyCardData(paymentMethod: .card(CardPaymentMethod(
+            number: "4111111111111111",
+            expirationDate: "12/25",
+            securityCode: "123"
+        )))
+    }
+
+    func testSecondTokenizeForSameSessionFailsFastWhileFirstIsRunning() async throws {
+        // Given - a first call held at its card fields request
+        let gatedClient = GatedHTTPClient()
+        defer { gatedClient.release() }
+        let firstService = Gr4vy3DSService(httpClient: gatedClient, configuration: testConfiguration)
+        let secondService = Gr4vy3DSService(httpClient: gatedClient, configuration: testConfiguration)
+        let cardData = makeCardData()
+        let viewController = await MainActor.run { UIViewController() }
+
+        let first = Task {
+            try await firstService.tokenize(
+                checkoutSessionId: "session_in_flight",
+                cardData: cardData,
+                viewController: viewController,
+                sdkMaxTimeoutMinutes: 5,
+                authenticate: false
+            )
+        }
+        await fulfillment(of: [gatedClient.firstRequestStarted], timeout: 5)
+
+        // When - the same session is tokenized again, from another Gr4vy instance
+        do {
+            _ = try await secondService.tokenize(
+                checkoutSessionId: "session_in_flight",
+                cardData: cardData,
+                viewController: viewController,
+                sdkMaxTimeoutMinutes: 5,
+                authenticate: false
+            )
+            XCTFail("Expected tokenizeInProgress")
+        } catch let error as Gr4vyError {
+            XCTAssertEqual(error, .tokenizeInProgress)
+        }
+
+        // Then - the second call sent nothing, and the first finishes as normal
+        XCTAssertEqual(gatedClient.requestCount, 1)
+        gatedClient.release()
+        let firstResult = try await first.value
+        XCTAssertTrue(firstResult.tokenized)
+
+        // And the session can be tokenized again once the first call has finished
+        let again = try await secondService.tokenize(
+            checkoutSessionId: "session_in_flight",
+            cardData: cardData,
+            viewController: viewController,
+            sdkMaxTimeoutMinutes: 5,
+            authenticate: false
+        )
+        XCTAssertTrue(again.tokenized)
+    }
+
+    func testTokenizeForAnotherSessionRunsWhileFirstIsRunning() async throws {
+        // Given - a call for one session held at its card fields request
+        let gatedClient = GatedHTTPClient()
+        defer { gatedClient.release() }
+        let heldService = Gr4vy3DSService(httpClient: gatedClient, configuration: testConfiguration)
+        let cardData = makeCardData()
+        let viewController = await MainActor.run { UIViewController() }
+
+        let held = Task {
+            try await heldService.tokenize(
+                checkoutSessionId: "session_held",
+                cardData: cardData,
+                viewController: viewController,
+                sdkMaxTimeoutMinutes: 5,
+                authenticate: false
+            )
+        }
+        await fulfillment(of: [gatedClient.firstRequestStarted], timeout: 5)
+
+        // When - a different session is tokenized
+        mockHTTPClient.data = Data()
+        let other = try await threeDSService.tokenize(
+            checkoutSessionId: "session_other",
+            cardData: cardData,
+            viewController: viewController,
+            sdkMaxTimeoutMinutes: 5,
+            authenticate: false
+        )
+
+        // Then - it isn't blocked
+        XCTAssertTrue(other.tokenized)
+        gatedClient.release()
+        _ = try await held.value
+    }
+
+    func testSessionIsReleasedAfterTokenizeFails() async throws {
+        // Given - a tokenize that fails
+        let cardData = makeCardData()
+        let viewController = await MainActor.run { UIViewController() }
+        mockHTTPClient.error = Gr4vyError.httpError(statusCode: 500, responseData: nil, message: "Server Error")
+
+        do {
+            _ = try await threeDSService.tokenize(
+                checkoutSessionId: "session_retry",
+                cardData: cardData,
+                viewController: viewController,
+                sdkMaxTimeoutMinutes: 5,
+                authenticate: false
+            )
+            XCTFail("Expected error to be thrown")
+        } catch let error as Gr4vyError {
+            XCTAssertNotEqual(error, .tokenizeInProgress)
+        }
+
+        // When - the same session is tokenized again
+        mockHTTPClient.error = nil
+        mockHTTPClient.data = Data()
+        let result = try await threeDSService.tokenize(
+            checkoutSessionId: "session_retry",
+            cardData: cardData,
+            viewController: viewController,
+            sdkMaxTimeoutMinutes: 5,
+            authenticate: false
+        )
+
+        // Then - it runs
+        XCTAssertTrue(result.tokenized)
+    }
+
+    func testCompletionTokenizeForSameSessionFailsFastWhileFirstIsRunning() async throws {
+        // Given - a first call held at its card fields request
+        let gatedClient = GatedHTTPClient()
+        defer { gatedClient.release() }
+        let service = Gr4vy3DSService(httpClient: gatedClient, configuration: testConfiguration)
+        let cardData = makeCardData()
+        let viewController = await MainActor.run { UIViewController() }
+
+        let first = Task {
+            try await service.tokenize(
+                checkoutSessionId: "session_completion",
+                cardData: cardData,
+                viewController: viewController,
+                sdkMaxTimeoutMinutes: 5,
+                authenticate: false
+            )
+        }
+        await fulfillment(of: [gatedClient.firstRequestStarted], timeout: 5)
+
+        // When - the completion handler overload is called for the same session
+        let completed = expectation(description: "second call completes")
+        var secondResult: Result<Gr4vyTokenizeResult, Error>?
+        service.tokenize(
+            checkoutSessionId: "session_completion",
+            cardData: cardData,
+            viewController: viewController,
+            sdkMaxTimeoutMinutes: 5,
+            authenticate: false
+        ) { result in
+            secondResult = result
+            completed.fulfill()
+        }
+        await fulfillment(of: [completed], timeout: 5)
+
+        // Then - it fails with tokenizeInProgress and sends nothing
+        switch secondResult {
+        case .failure(let error as Gr4vyError):
+            XCTAssertEqual(error, .tokenizeInProgress)
+        default:
+            XCTFail("Expected tokenizeInProgress, got \(String(describing: secondResult))")
+        }
+        XCTAssertEqual(gatedClient.requestCount, 1)
+        gatedClient.release()
+        _ = try await first.value
+    }
+}
+
+/// Holds the first request until `release()`, answers later requests at once, and counts them all.
+private final class GatedHTTPClient: Gr4vyHTTPClientProtocol, @unchecked Sendable {
+    let firstRequestStarted = XCTestExpectation(description: "first request started")
+
+    private let lock = NSLock()
+    private var count = 0
+    private var released = false
+    private var gate: CheckedContinuation<Void, Never>?
+
+    var requestCount: Int { lock.withLock { count } }
+
+    func perform<Request: Encodable>(
+        to url: URL,
+        method: String,
+        body: Request?,
+        merchantId: String?,
+        timeout: TimeInterval?
+    ) async throws -> Data {
+        let isFirst = lock.withLock { () -> Bool in
+            count += 1
+            return count == 1
+        }
+        if isFirst {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                let alreadyReleased = lock.withLock { () -> Bool in
+                    if !released { gate = continuation }
+                    return released
+                }
+                if alreadyReleased { continuation.resume() }
+                firstRequestStarted.fulfill()
+            }
+        }
+        return Data()
+    }
+
+    func release() {
+        let continuation = lock.withLock { () -> CheckedContinuation<Void, Never>? in
+            released = true
+            let waiting = gate
+            gate = nil
+            return waiting
+        }
+        continuation?.resume()
+    }
 }

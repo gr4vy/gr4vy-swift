@@ -68,6 +68,8 @@ final class Gr4vyTests: XCTestCase {
 
         let decodingError = Gr4vyError.decodingError("Invalid JSON format")
         XCTAssertEqual(decodingError.errorDescription, "Failed to process server response: Invalid JSON format")
+
+        XCTAssertEqual(Gr4vyError.tokenizeInProgress.errorDescription, "A 3DS tokenize is already in progress for this checkout session.")
     }
 
     func testGr4vyErrorEquality() {
