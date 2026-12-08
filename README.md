@@ -759,8 +759,8 @@ Example output:
 ❌ [Gr4vy] 400 https://api.sandbox.example.gr4vy.app/checkout/sessions/{id}/three-d-secure-version?preferredScheme=foo (0.40s)
 🔍 [Gr4vy] Debug:
 bad_request: Request failed validation (query preferredScheme: Input should be ...)
-❌ [Gr4vy] Network Request failed: API request failed with status 400: Request failed validation
-❌ [Gr4vy] Versioning failed: API request failed with status 400: Request failed validation
+❌ [Gr4vy] Network Request failed: API request failed with status 400
+❌ [Gr4vy] Versioning failed: API request failed with status 400
 ```
 
 **WARNING**: Use this only for temporary debugging. URLs, including their query values, are still logged, so don't leave it on in production.
