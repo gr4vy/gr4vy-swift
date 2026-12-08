@@ -665,6 +665,7 @@ By default, an API error will throw a `Gr4vyError` exception. The SDK provides e
 | `decodingError`          | JSON decoding failed     |
 | `threeDSError`           | 3D Secure authentication error |
 | `uiContextError`         | UI context resolution error |
+| `tokenizeInProgress`     | A 3DS `tokenize` is already running for this checkout session |
 
 ### Example
 
@@ -690,6 +691,8 @@ do {
         print("3DS authentication error: \(message)")
     case .uiContextError(let message):
         print("UI context error: \(message)")
+    case .tokenizeInProgress:
+        print("3DS tokenize already in progress for this checkout session")
     }
 } catch {
     print("Unexpected error: \(error)")

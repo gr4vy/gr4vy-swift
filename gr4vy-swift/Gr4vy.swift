@@ -411,6 +411,13 @@ public enum Gr4vyError: Error, LocalizedError, Equatable {
     /// - Parameter message: Detailed error description for debugging
     case uiContextError(String)
 
+    /// A 3DS tokenize is already running for this checkout session.
+    ///
+    /// This error occurs when 3DS `tokenize` is called again for a checkout session
+    /// before the first call has finished, for example after a double tap.
+    /// The second call sends no requests. The call already running carries on and returns its result as normal.
+    case tokenizeInProgress
+
     // MARK: - Public Methods
     
     /// User-facing error descriptions for each error type.
@@ -430,6 +437,8 @@ public enum Gr4vyError: Error, LocalizedError, Equatable {
             return "Failed to start a 3DS session: \(message)"
         case .uiContextError(let message):
             return "UI context error: \(message)"
+        case .tokenizeInProgress:
+            return "A 3DS tokenize is already in progress for this checkout session."
         }
     }
 }

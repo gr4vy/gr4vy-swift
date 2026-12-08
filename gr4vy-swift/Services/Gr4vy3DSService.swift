@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import os
 import ThreeDS_SDK
 import UIKit
 
@@ -33,6 +34,10 @@ final class Gr4vy3DSService {
 
     // Global static transaction to prevent deallocation during challenge
     private static var globalTransaction: Transaction?
+
+    // Checkout sessions with a 3DS tokenize running, across all Gr4vy instances
+    private static let inFlightSessions = OSAllocatedUnfairLock(initialState: Set<String>())
+
     private var progressView: ProgressDialog?
     private var challengeReceiver: ChallengeReceiver?
     
@@ -405,6 +410,13 @@ final class Gr4vy3DSService {
         uiCustomization: Gr4vyThreeDSUiCustomizationMap?,
         preferredScheme: String?
     ) async throws -> Gr4vyTokenizeResult {
+        let started = Self.inFlightSessions.withLock { $0.insert(checkoutSessionId).inserted }
+        guard started else {
+            Gr4vyLogger.error("3DS tokenize already in progress for this checkout session")
+            throw Gr4vyError.tokenizeInProgress
+        }
+        defer { Self.inFlightSessions.withLock { _ = $0.remove(checkoutSessionId) } }
+
         // Step 1: Tokenize card data
         try await checkoutSessionService.tokenize(checkoutSessionId: checkoutSessionId, cardData: cardData)
         
