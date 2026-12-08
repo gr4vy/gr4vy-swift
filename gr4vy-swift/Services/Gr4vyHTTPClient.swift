@@ -166,7 +166,7 @@ public final class Gr4vyHTTPClient: Gr4vyHTTPClientProtocol {
 
             return data
         } catch {
-            Gr4vyLogger.error("Network Request failed: \(error.localizedDescription)")
+            Gr4vyLogger.error("Network Request failed: \(error.logDescription)")
 
             if let urlError = error as? URLError {
                 throw Gr4vyError.networkError(urlError)

@@ -1284,4 +1284,31 @@ class Gr4vyHTTPClientTests: XCTestCase {
         XCTAssertFalse(log.contains("echoed-input"))
         XCTAssertFalse(log.contains("\"details\""))
     }
+
+    func testErrorBodyThatIsNotJSONStaysOnTheErrorAndIsNotLogged() async throws {
+        let url = try XCTUnwrap(URL(string: "https://api.sandbox.test-id.gr4vy.app/checkout/sessions/abc/three-d-secure-version"))
+        let page = "<html><body>502 Bad Gateway proxy-page-marker</body></html>"
+        mockSession.mockData = Data(page.utf8)
+        mockSession.mockResponse = HTTPURLResponse(url: url, statusCode: 502, httpVersion: nil, headerFields: nil)
+
+        var thrown: Error?
+        let lines = await capturingLogs {
+            do {
+                _ = try await httpClient.perform(to: url, method: "GET", body: nil as String?, merchantId: nil)
+            } catch {
+                thrown = error
+            }
+        }
+        let log = lines.joined(separator: "\n")
+
+        XCTAssertTrue(log.contains("502 \(url.absoluteString)"))
+        XCTAssertTrue(log.contains("Network Request failed: API request failed with status 502"))
+        XCTAssertFalse(log.contains("proxy-page-marker"), "Log contains the error body:\n\(log)")
+        guard case let .httpError(statusCode, responseData, message)? = thrown as? Gr4vyError else {
+            return XCTFail("Expected an HTTP error, got \(String(describing: thrown))")
+        }
+        XCTAssertEqual(statusCode, 502)
+        XCTAssertEqual(message, page)
+        XCTAssertEqual(responseData, Data(page.utf8))
+    }
 }
