@@ -65,7 +65,7 @@ Add the following to your `Package.swift` file:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/gr4vy/gr4vy-swift.git", from: "1.3.2")
+    .package(url: "https://github.com/gr4vy/gr4vy-swift.git", from: "2.0.0")
 ]
 ```
 <!-- End SDK Installation [installation] -->
@@ -666,6 +666,10 @@ By default, an API error will throw a `Gr4vyError` exception. The SDK provides e
 | `threeDSError`           | 3D Secure authentication error |
 | `uiContextError`         | UI context resolution error |
 | `tokenizeInProgress`     | A 3DS `tokenize` is already running for this checkout session |
+
+### Upgrading to 2.0.0
+
+2.0.0 adds the `tokenizeInProgress` case to `Gr4vyError`. If your app switches over `Gr4vyError` without a `default`, add a branch for it, or the app won't compile. The error means a 3DS `tokenize` is already running for this checkout session; the call already running still returns its result, so you can ignore this one.
 
 ### Example
 
