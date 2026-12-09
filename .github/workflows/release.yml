@@ -143,7 +143,6 @@ jobs:
     timeout-minutes: 10
     environment:
       name: release
-      # no GitHub deployment: the environment is only for the approval and the OIDC claim Octo STS checks
       deployment: false
     permissions:
       id-token: write
