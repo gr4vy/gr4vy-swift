@@ -4,6 +4,17 @@ What changed in each release of the Gr4vy Native SDK for Swift. The Release work
 
 Each section uses some of these headings, in this order: `Breaking changes`, `Added`, `Changed`, `Fixed`. Every entry is a list item, written for a merchant's developer. Links may only go to `github.com/gr4vy` or `docs.gr4vy.com`.
 
+## 2.1.0 - 2026-12-18
+
+### Added
+
+- A SwiftUI app can now present the 3DS challenge from a view. Keep a `Gr4vyThreeDSPresentationContext`, attach it with `gr4vyThreeDSHost(_:)` to a view that stays on screen during the challenge, and pass it to `tokenize` as `presentationContext`. See [Presenting the challenge from SwiftUI](https://github.com/gr4vy/gr4vy-swift#presenting-the-challenge-from-swiftui).
+
+### Changed
+
+- The SDK now uses version 2.7.10 of the Netcetera 3DS SDK.
+- If you pass `presentationContext` and no view has it attached with `gr4vyThreeDSHost(_:)`, `tokenize` returns `Gr4vyError.uiContextError`.
+
 ## 2.0.0 - 2026-12-09
 
 ### Breaking changes
