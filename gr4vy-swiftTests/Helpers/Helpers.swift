@@ -127,6 +127,10 @@ final class FakeTransaction: Transaction {
     /// unavailable" branch, which production code treats as non-fatal.
     var getProgressViewThrows = false
 
+    /// The progress dialog `getProgressView()` last handed out, so a test can
+    /// check whether it was started and stopped.
+    @MainActor private(set) var progressDialog: MockProgressDialog?
+
     private(set) var doChallengeCallCount = 0
 
     func getAuthenticationRequestParameters() throws -> AuthenticationRequestParameters {
@@ -140,7 +144,9 @@ final class FakeTransaction: Transaction {
         if getProgressViewThrows {
             throw Gr4vyError.threeDSError("progress view unavailable")
         }
-        return MockProgressDialog()
+        let dialog = MockProgressDialog()
+        progressDialog = dialog
+        return dialog
     }
 
     func doChallenge(

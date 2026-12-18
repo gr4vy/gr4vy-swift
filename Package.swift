@@ -14,7 +14,7 @@ let package = Package(
             targets: ["gr4vy-swift"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/netceteragroup/ios-3ds-sdk-spm.git", exact: "2.7.01"),
+        .package(url: "https://github.com/netceteragroup/ios-3ds-sdk-spm.git", exact: "2.7.10"),
     ],
     targets: [
         .target(

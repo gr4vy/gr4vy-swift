@@ -22,8 +22,8 @@ Run it for every PR that changes request building, 3DS, tokenization, or the pub
   gr4vy merchant-accounts three-ds-configuration list default
   ```
   On 2026-11-17 it was visa/GBP, mastercard/AUD and amex/USD. A Visa card in EUR therefore returns 204, which makes it the easy way to test the "not set up for 3DS" path.
-- **Client app.** Clone `gr4vy/gr4vy-swift-client-app` (SwiftUI) or `gr4vy/gr4vy-uikit-client-app` (UIKit), point the `gr4vy-swift` package at the PR branch (`branch = "<pr-branch>";` in `project.pbxproj`, then delete `Package.resolved`), and add any new parameter to the Tokenize screen. Both apps call the SDK the same way and have the same Tokenize fields, so either works.
-- **Settings.** `scripts/qa/ios-seed.sh` creates a fresh checkout session and writes the token, Gr4vy ID, session and card into the app's settings (`simctl defaults`). It then relaunches the app with the console captured to the file you name in `QA_LOG`. It never prints the token. It seeds the SwiftUI app by default; put `APP=uikit` in front for the UIKit app, which reads the same settings keys.
+- **Client app.** Clone `gr4vy/gr4vy-swift-client-app` (SwiftUI) or `gr4vy/gr4vy-uikit-client-app` (UIKit), point the `gr4vy-swift` package at the PR branch (`branch = "<pr-branch>";` in `project.pbxproj`, then delete `Package.resolved`), and add any new parameter to the Tokenize screen. Both apps call the SDK the same way and have the same Tokenize fields, so either works for the standard matrix. Only the SwiftUI app can present the challenge from a SwiftUI host, so the SwiftUI host rows need it.
+- **Settings.** `scripts/qa/ios-seed.sh` creates a fresh checkout session and writes the token, Gr4vy ID, session and card into the app's settings (`simctl defaults`). It then relaunches the app with the console captured to the file you name in `QA_LOG`. It never prints the token. It seeds the SwiftUI app by default; put `APP=uikit` in front for the UIKit app, which reads the same settings keys. `PRESENTER=host` (or `unattached`) in front sets the SwiftUI app's challenge presenter; the default, `auto`, resolves the top view controller. The UIKit app ignores it.
 
 ## Standard matrix
 
@@ -41,6 +41,20 @@ Test cards are the Netcetera ones built into the client app. Expiry `01/30`. Fri
 
 Add feature rows on top of this. For a new request parameter, that means absent, empty, valid, invalid and the documented example, as in principle 5.
 
+### SwiftUI host rows
+
+For a change to how the challenge is presented, a bump of the 3DS SDK, or a release that includes either. Run these in the SwiftUI app with the `PRESENTER` shown, and run rows 3, 4 and 7 above with the default `PRESENTER=auto` too.
+
+| # | Case | `PRESENTER`, card / currency | Expect on the wire | Expect in the client app |
+|---|---|---|---|---|
+| H1 | Challenge, completed, from the host | `host`, Visa challenge, GBP | as 3 | challenge UI shown; `type: challenge`, `transaction_status` set |
+| H2 | Challenge, cancelled, from the host | `host`, Visa challenge, GBP, tap Cancel | as 3 | `attempted: true`, `user_cancelled: true` |
+| H3 | Challenge, timed out, from the host | `host`, Visa challenge, GBP, leave it open past the challenge timeout | as 3 | `attempted: true`, `timed_out: true`, no `transaction_status` |
+| H4 | No host attached | `unattached`, Visa challenge, GBP | as 3 | no challenge UI; a `uiContextError` naming `gr4vyThreeDSHost(_:)`; no progress spinner left on screen |
+| H5 | Second tap while the first runs | `host`, Visa challenge, GBP, double-tap PUT | one `PUT …/fields`, one version call | one challenge; if the second tap lands, it logs `3DS tokenize already in progress` and changes nothing on screen; the first call's result as in H1 |
+
+In every `host` row, check that the progress spinner appears before the challenge and is gone once the challenge shows.
+
 ## Exit criteria
 
 - Every row has evidence and matches its expectation, on the PR branch.
@@ -51,7 +65,7 @@ Add feature rows on top of this. For a new request parameter, that means absent,
 ## Gotchas
 
 - The first tap after a relaunch is often swallowed while the app is still launching. Take a screenshot before you assume a tap landed.
-- `Package.resolved` pins `main`. Delete it, or the app builds against the old SDK. The build log names the resolved revision (`gr4vy-swift @ <branch> (<sha>)`), so check it.
+- `Package.resolved` pins a released SDK version. Delete it, or the app builds against that release instead of the PR branch. The build log names the resolved revision (`gr4vy-swift @ <branch> (<sha>)`), so check it.
 - Netcetera's demo ACS returns `N` for the "cities" question unless you pick the right cities. `N` still proves the challenge flow works end to end.
 - A seeded checkout session expires after about an hour, after which `PUT …/fields` returns 404. Tap PUT soon after seeding, or seed again.
 - The simulator uses the Mac's proxy settings. If every request fails with `-1200` ("A TLS error caused the secure connection to fail"), a debugging proxy such as Proxyman is probably still set as the Mac's proxy. `scutil --proxy` shows it.

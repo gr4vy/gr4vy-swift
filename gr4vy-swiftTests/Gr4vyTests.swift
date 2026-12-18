@@ -1049,4 +1049,135 @@ final class Gr4vyTests: XCTestCase {
         _ = completionCall
         XCTAssertTrue(session.requests.isEmpty)
     }
+
+    // MARK: - SwiftUI Presentation Context Tokenize Tests
+
+    func testPresentationContextTokenizeForSameSessionFailsFastWhileFirstIsRunning() async throws {
+        // Given - a first call through the SwiftUI overload, held at its card fields request
+        let session = HeldURLSession()
+        defer { session.release() }
+        let gr4vy = try makePreferredSchemeGr4vy(session: session)
+        let context = await MainActor.run { Gr4vyThreeDSPresentationContext() }
+        let cardData = makePreferredSchemeCardData()
+
+        let first = Task {
+            try await gr4vy.tokenize(
+                checkoutSessionId: "session_swiftui_in_flight",
+                cardData: cardData,
+                presentationContext: context,
+                sdkMaxTimeoutMinutes: 5
+            )
+        }
+        await fulfillment(of: [session.firstRequestStarted], timeout: 5)
+
+        // When - the same session is tokenized again through the SwiftUI overload
+        do {
+            _ = try await gr4vy.tokenize(
+                checkoutSessionId: "session_swiftui_in_flight",
+                cardData: cardData,
+                presentationContext: context,
+                sdkMaxTimeoutMinutes: 5
+            )
+            XCTFail("Expected tokenizeInProgress")
+        } catch let error as Gr4vyError {
+            XCTAssertEqual(error, .tokenizeInProgress)
+        }
+
+        // Then - the second call sent nothing, and the first finishes as normal
+        XCTAssertEqual(session.requestCount, 1)
+        session.release()
+        let firstResult = try await first.value
+        XCTAssertTrue(firstResult.tokenized)
+    }
+
+    func testPresentationContextCompletionTokenizeFailsFastWhileViewControllerTokenizeIsRunning() async throws {
+        // Given - a first call through the view controller overload, held at its card fields request
+        let session = HeldURLSession()
+        defer { session.release() }
+        let gr4vy = try makePreferredSchemeGr4vy(session: session)
+        let context = await MainActor.run { Gr4vyThreeDSPresentationContext() }
+        let viewController = await MainActor.run { UIViewController() }
+        let cardData = makePreferredSchemeCardData()
+
+        let first = Task {
+            try await gr4vy.tokenize(
+                checkoutSessionId: "session_swiftui_completion",
+                cardData: cardData,
+                viewController: viewController,
+                sdkMaxTimeoutMinutes: 5
+            )
+        }
+        await fulfillment(of: [session.firstRequestStarted], timeout: 5)
+
+        // When - the completion handler SwiftUI overload is called for the same session
+        let completed = expectation(description: "second call completes")
+        var secondResult: Result<Gr4vyTokenizeResult, Error>?
+        gr4vy.tokenize(
+            checkoutSessionId: "session_swiftui_completion",
+            cardData: cardData,
+            presentationContext: context
+        ) { result in
+            secondResult = result
+            completed.fulfill()
+        }
+        await fulfillment(of: [completed], timeout: 5)
+
+        // Then - it fails with tokenizeInProgress and sends nothing
+        switch secondResult {
+        case .failure(let error as Gr4vyError):
+            XCTAssertEqual(error, .tokenizeInProgress)
+        default:
+            XCTFail("Expected tokenizeInProgress, got \(String(describing: secondResult))")
+        }
+        XCTAssertEqual(session.requestCount, 1)
+        session.release()
+        _ = try await first.value
+    }
+
+    func testPresentationContextIsNotPresentingBeforeAChallenge() async {
+        let isPresenting = await MainActor.run { Gr4vyThreeDSPresentationContext().isPresenting }
+        XCTAssertFalse(isPresenting)
+    }
+}
+
+/// Holds the first request until `release()`, answers every request with an empty 204, and counts them all.
+private final class HeldURLSession: URLSessionProtocol, @unchecked Sendable {
+    let firstRequestStarted = XCTestExpectation(description: "first request started")
+
+    private let lock = NSLock()
+    private var count = 0
+    private var released = false
+    private var gate: CheckedContinuation<Void, Never>?
+
+    var requestCount: Int { lock.withLock { count } }
+
+    func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+        let isFirst = lock.withLock { () -> Bool in
+            count += 1
+            return count == 1
+        }
+        if isFirst {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                let alreadyReleased = lock.withLock { () -> Bool in
+                    if !released { gate = continuation }
+                    return released
+                }
+                if alreadyReleased { continuation.resume() }
+                firstRequestStarted.fulfill()
+            }
+        }
+        let url = try XCTUnwrap(request.url)
+        let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 204, httpVersion: nil, headerFields: nil))
+        return (Data(), response)
+    }
+
+    func release() {
+        let continuation = lock.withLock { () -> CheckedContinuation<Void, Never>? in
+            released = true
+            let waiting = gate
+            gate = nil
+            return waiting
+        }
+        continuation?.resume()
+    }
 }

@@ -1211,7 +1211,7 @@ final class Gr4vy3DSServiceTests: XCTestCase {
         let result = try await threeDSService.performChallengeFlow(
             challenge: challenge,
             transaction: fakeTransaction,
-            in: UIViewController(),
+            in: .viewController(UIViewController()),
             timeoutMinutes: 5
         )
 
@@ -1239,7 +1239,7 @@ final class Gr4vy3DSServiceTests: XCTestCase {
         let result = try await threeDSService.performChallengeFlow(
             challenge: challenge,
             transaction: fakeTransaction,
-            in: UIViewController(),
+            in: .viewController(UIViewController()),
             timeoutMinutes: 5
         )
 
@@ -1267,7 +1267,7 @@ final class Gr4vy3DSServiceTests: XCTestCase {
             _ = try await threeDSService.performChallengeFlow(
                 challenge: challenge,
                 transaction: fakeTransaction,
-                in: UIViewController(),
+                in: .viewController(UIViewController()),
                 timeoutMinutes: 5
             )
             XCTFail("Expected an error to be thrown")
@@ -1301,7 +1301,7 @@ final class Gr4vy3DSServiceTests: XCTestCase {
             _ = try await threeDSService.performChallengeFlow(
                 challenge: challenge,
                 transaction: fakeTransaction,
-                in: UIViewController(),
+                in: .viewController(UIViewController()),
                 timeoutMinutes: 5
             )
             XCTFail("Expected an error to be thrown")
@@ -1312,6 +1312,32 @@ final class Gr4vy3DSServiceTests: XCTestCase {
                 XCTFail("Expected .threeDSError, got \(error)")
             }
         }
+    }
+
+    func testProgressViewIsStoppedWhenDoChallengeThrows() async throws {
+        // Given
+        let fakeTransaction = FakeTransaction()
+        fakeTransaction.doChallengeBehavior = { _ in
+            throw Gr4vyError.threeDSError("challenge rejected")
+        }
+
+        // When
+        do {
+            _ = try await threeDSService.performChallengeFlow(
+                challenge: makeSwiftUIChallenge(),
+                transaction: fakeTransaction,
+                in: .viewController(UIViewController()),
+                timeoutMinutes: 5
+            )
+            XCTFail("Expected an error to be thrown")
+        } catch {}
+
+        // Then
+        let (started, stopped) = await MainActor.run {
+            (fakeTransaction.progressDialog?.startCalled, fakeTransaction.progressDialog?.stopCalled)
+        }
+        XCTAssertEqual(started, true)
+        XCTAssertEqual(stopped, true)
     }
 
     func testPerformChallengeFlowSucceedsWhenProgressViewUnavailable() async throws {
@@ -1335,12 +1361,232 @@ final class Gr4vy3DSServiceTests: XCTestCase {
         let result = try await threeDSService.performChallengeFlow(
             challenge: challenge,
             transaction: fakeTransaction,
-            in: UIViewController(),
+            in: .viewController(UIViewController()),
             timeoutMinutes: 5
         )
 
         // Then
         XCTAssertTrue(result.hasCancelled)
+    }
+
+    // MARK: - SwiftUI Host Challenge Tests
+    //
+    // Netcetera's `doChallenge(…using:)` is an extension method, so `FakeTransaction`
+    // can't script it. These tests replace `startSwiftUIChallenge` instead. Not covered:
+    // a completed challenge, because Netcetera's `CompletionEvent` has no public initializer.
+
+    func testSwiftUIChallengeStartsInTheContextNotTheViewController() async throws {
+        // Given
+        let fakeTransaction = FakeTransaction()
+        let context = await MainActor.run { Gr4vyThreeDSPresentationContext() }
+        let started = expectation(description: "challenge started in the SwiftUI context")
+        threeDSService.startSwiftUIChallenge = { _, _, receiver, timeOut, threeDSContext in
+            XCTAssertTrue(threeDSContext === context.threeDSContext)
+            XCTAssertEqual(timeOut, 7)
+            started.fulfill()
+            receiver.cancelled()
+        }
+
+        // When
+        _ = try await threeDSService.performChallengeFlow(
+            challenge: makeSwiftUIChallenge(),
+            transaction: fakeTransaction,
+            in: .swiftUI(context),
+            timeoutMinutes: 7
+        )
+
+        // Then
+        await fulfillment(of: [started], timeout: 5)
+        XCTAssertEqual(fakeTransaction.doChallengeCallCount, 0)
+    }
+
+    func testSwiftUIChallengeReturnsCancelledResult() async throws {
+        // Given
+        let context = await MainActor.run { Gr4vyThreeDSPresentationContext() }
+        threeDSService.startSwiftUIChallenge = { _, _, receiver, _, _ in
+            receiver.cancelled()
+        }
+
+        // When
+        let result = try await threeDSService.performChallengeFlow(
+            challenge: makeSwiftUIChallenge(),
+            transaction: FakeTransaction(),
+            in: .swiftUI(context),
+            timeoutMinutes: 5
+        )
+
+        // Then
+        XCTAssertTrue(result.hasCancelled)
+        XCTAssertFalse(result.hasTimedOut)
+    }
+
+    func testSwiftUIChallengeReturnsTimedOutResult() async throws {
+        // Given
+        let context = await MainActor.run { Gr4vyThreeDSPresentationContext() }
+        threeDSService.startSwiftUIChallenge = { _, _, receiver, _, _ in
+            receiver.timedout()
+        }
+
+        // When
+        let result = try await threeDSService.performChallengeFlow(
+            challenge: makeSwiftUIChallenge(),
+            transaction: FakeTransaction(),
+            in: .swiftUI(context),
+            timeoutMinutes: 5
+        )
+
+        // Then
+        XCTAssertTrue(result.hasTimedOut)
+        XCTAssertFalse(result.hasCancelled)
+    }
+
+    func testSwiftUIChallengePropagatesReceiverFailure() async throws {
+        // Given
+        let context = await MainActor.run { Gr4vyThreeDSPresentationContext() }
+        threeDSService.startSwiftUIChallenge = { _, _, receiver, _, _ in
+            receiver.runtimeError(runtimeErrorEvent: RuntimeErrorEvent(errorCode: "500", errorMessage: "boom"))
+        }
+
+        // When / Then
+        do {
+            _ = try await threeDSService.performChallengeFlow(
+                challenge: makeSwiftUIChallenge(),
+                transaction: FakeTransaction(),
+                in: .swiftUI(context),
+                timeoutMinutes: 5
+            )
+            XCTFail("Expected an error to be thrown")
+        } catch let error as Gr4vyError {
+            if case .threeDSError(let description) = error {
+                XCTAssertTrue(description.contains("boom"))
+            } else {
+                XCTFail("Expected .threeDSError, got \(error)")
+            }
+        }
+    }
+
+    func testSwiftUIChallengeMapsHostAndContextErrorsToUIContextError() async throws {
+        let codes: [ThreeDS2ErrorCode] = [
+            .presentationHostNotAttached,
+            .presentationHostNotVisible,
+            .presentationContextUnavailable,
+            .challengeAlreadyInProgress,
+        ]
+        for code in codes {
+            // Given - Netcetera throws instead of presenting
+            let context = await MainActor.run { Gr4vyThreeDSPresentationContext() }
+            threeDSService.startSwiftUIChallenge = { _, _, _, _, _ in
+                throw ThreeDS2Error.SDKRuntime(message: "netcetera message", errorCode: code.rawValue, cause: nil)
+            }
+
+            // When / Then
+            do {
+                _ = try await threeDSService.performChallengeFlow(
+                    challenge: makeSwiftUIChallenge(),
+                    transaction: FakeTransaction(),
+                    in: .swiftUI(context),
+                    timeoutMinutes: 5
+                )
+                XCTFail("Expected an error for \(code)")
+            } catch let error as Gr4vyError {
+                guard case .uiContextError = error else {
+                    XCTFail("Expected .uiContextError for \(code), got \(error)")
+                    continue
+                }
+            } catch {
+                XCTFail("Expected Gr4vyError.uiContextError for \(code), got \(error)")
+            }
+        }
+    }
+
+    func testSwiftUIChallengePassesOtherErrorsThroughUnchanged() async throws {
+        // Given - an error that isn't about the host or context
+        let context = await MainActor.run { Gr4vyThreeDSPresentationContext() }
+        threeDSService.startSwiftUIChallenge = { _, _, _, _, _ in
+            throw ThreeDS2Error.SDKRuntime(
+                message: "challenge error",
+                errorCode: ThreeDS2ErrorCode.challengeError.rawValue,
+                cause: nil
+            )
+        }
+
+        // When / Then
+        do {
+            _ = try await threeDSService.performChallengeFlow(
+                challenge: makeSwiftUIChallenge(),
+                transaction: FakeTransaction(),
+                in: .swiftUI(context),
+                timeoutMinutes: 5
+            )
+            XCTFail("Expected an error to be thrown")
+        } catch {
+            XCTAssertFalse(error is Gr4vyError)
+            XCTAssertEqual((error as NSError).localizedFailureReason, ThreeDS2ErrorCode.challengeError.rawValue)
+        }
+    }
+
+    func testSwiftUIProgressViewIsStoppedWhenTheChallengeFailsToStart() async throws {
+        // Given
+        let context = await MainActor.run { Gr4vyThreeDSPresentationContext() }
+        let fakeTransaction = FakeTransaction()
+        threeDSService.startSwiftUIChallenge = { _, _, _, _, _ in
+            throw ThreeDS2Error.SDKRuntime(
+                message: "no host",
+                errorCode: ThreeDS2ErrorCode.presentationHostNotAttached.rawValue,
+                cause: nil
+            )
+        }
+
+        // When
+        do {
+            _ = try await threeDSService.performChallengeFlow(
+                challenge: makeSwiftUIChallenge(),
+                transaction: fakeTransaction,
+                in: .swiftUI(context),
+                timeoutMinutes: 5
+            )
+            XCTFail("Expected an error to be thrown")
+        } catch {}
+
+        // Then
+        let (started, stopped) = await MainActor.run {
+            (fakeTransaction.progressDialog?.startCalled, fakeTransaction.progressDialog?.stopCalled)
+        }
+        XCTAssertEqual(started, true)
+        XCTAssertEqual(stopped, true)
+    }
+
+    func testSwiftUIChallengeWithoutHostFailsWithUIContextError() async throws {
+        // Given - the real Netcetera start, and a context no view has attached
+        let context = await MainActor.run { Gr4vyThreeDSPresentationContext() }
+
+        // When / Then
+        do {
+            _ = try await threeDSService.performChallengeFlow(
+                challenge: makeSwiftUIChallenge(),
+                transaction: FakeTransaction(),
+                in: .swiftUI(context),
+                timeoutMinutes: 5
+            )
+            XCTFail("Expected an error to be thrown")
+        } catch let error as Gr4vyError {
+            guard case .uiContextError = error else {
+                XCTFail("Expected .uiContextError, got \(error)")
+                return
+            }
+        }
+        let isPresenting = await MainActor.run { context.isPresenting }
+        XCTAssertFalse(isPresenting)
+    }
+
+    private func makeSwiftUIChallenge() -> Gr4vyChallengeResponse {
+        Gr4vyChallengeResponse(
+            serverTransactionId: "server_txn",
+            acsTransactionId: "acs_txn",
+            acsReferenceNumber: "acs_ref",
+            acsRenderingType: nil,
+            acsSignedContent: "signed_content"
+        )
     }
 
     // MARK: - ChallengeResponse Model Tests

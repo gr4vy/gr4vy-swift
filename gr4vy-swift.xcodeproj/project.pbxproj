@@ -60,6 +60,7 @@
 		59C64D452E1F8DFD0017C2F3 /* Gr4vyCardDetailsRequestTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59C64D422E1F8DFD0017C2F3 /* Gr4vyCardDetailsRequestTests.swift */; };
 		59C64D472E1F92D90017C2F3 /* Gr4vyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59C64D462E1F92D90017C2F3 /* Gr4vyTests.swift */; };
 		59CB122B2E8044F10012745B /* Gr4vyThreeDSUiCustomization.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59CB122A2E8044F10012745B /* Gr4vyThreeDSUiCustomization.swift */; };
+		0F15A0022F0E4C1000A1B2C3 /* Gr4vyThreeDSPresentationContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F15A0012F0E4C1000A1B2C3 /* Gr4vyThreeDSPresentationContext.swift */; };
 		59CB122D2E8044FA0012745B /* Gr4vyThreeDSUiCustomizationMapper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59CB122C2E8044FA0012745B /* Gr4vyThreeDSUiCustomizationMapper.swift */; };
 		59D09964274654C70086348B /* Gr4vyLogger.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59D09963274654C70086348B /* Gr4vyLogger.swift */; };
 		59F1EAB22E9F6B8300156E73 /* Gr4vyBuyersPaymentMethodsResponse.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59F1EAB02E9F6B8300156E73 /* Gr4vyBuyersPaymentMethodsResponse.swift */; };
@@ -153,6 +154,7 @@
 		59C64D432E1F8DFD0017C2F3 /* Gr4vyPaymentOptionRequestTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Gr4vyPaymentOptionRequestTests.swift; sourceTree = "<group>"; };
 		59C64D462E1F92D90017C2F3 /* Gr4vyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Gr4vyTests.swift; sourceTree = "<group>"; };
 		59CB122A2E8044F10012745B /* Gr4vyThreeDSUiCustomization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Gr4vyThreeDSUiCustomization.swift; sourceTree = "<group>"; };
+		0F15A0012F0E4C1000A1B2C3 /* Gr4vyThreeDSPresentationContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Gr4vyThreeDSPresentationContext.swift; sourceTree = "<group>"; };
 		59CB122C2E8044FA0012745B /* Gr4vyThreeDSUiCustomizationMapper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Gr4vyThreeDSUiCustomizationMapper.swift; sourceTree = "<group>"; };
 		59D09963274654C70086348B /* Gr4vyLogger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Gr4vyLogger.swift; sourceTree = "<group>"; };
 		59F1EAB02E9F6B8300156E73 /* Gr4vyBuyersPaymentMethodsResponse.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Gr4vyBuyersPaymentMethodsResponse.swift; sourceTree = "<group>"; };
@@ -331,6 +333,7 @@
 				59F1EABC2E9FE9DD00156E73 /* Gr4vyThreeDSConstants.swift */,
 				59F1EAC92EA0000000156E74 /* Gr4vyAuthentication.swift */,
 				59CB122A2E8044F10012745B /* Gr4vyThreeDSUiCustomization.swift */,
+				0F15A0012F0E4C1000A1B2C3 /* Gr4vyThreeDSPresentationContext.swift */,
 				59777AB02E169D1600408EC5 /* Gr4vyBuyersPaymentMethods.swift */,
 				59777AA82E1684A700408EC5 /* Gr4vyCardDetails.swift */,
 				59777A9C2E0DE6D800408EC5 /* Gr4vyCardData.swift */,
@@ -551,6 +554,7 @@
 				59D09964274654C70086348B /* Gr4vyLogger.swift in Sources */,
 				59F1EABB2E9FE9B700156E73 /* Gr4vyThreeDSecureResponse.swift in Sources */,
 				59CB122B2E8044F10012745B /* Gr4vyThreeDSUiCustomization.swift in Sources */,
+				0F15A0022F0E4C1000A1B2C3 /* Gr4vyThreeDSPresentationContext.swift in Sources */,
 				5986DBF42785EBD800D0A458 /* Gr4vyUtility.swift in Sources */,
 				59F1EAB72E9F6C1B00156E73 /* Gr4vyThreeDSecureAuthenticateRequest.swift in Sources */,
 				59F1EAC32E9FEAF200156E73 /* Gr4vyChallengeResponse.swift in Sources */,
@@ -876,7 +880,7 @@
 			repositoryURL = "https://github.com/netceteragroup/ios-3ds-sdk-spm.git";
 			requirement = {
 				kind = exactVersion;
-				version = 2.7.01;
+				version = 2.7.10;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
