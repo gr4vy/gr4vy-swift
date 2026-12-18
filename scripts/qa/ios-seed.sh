@@ -6,18 +6,26 @@
 # session, card, Authenticate, preferred scheme) and relaunches the app with its console
 # captured to $QA_LOG. Then open Tokenize in the app and tap PUT.
 #
-# Usage: [APP=swiftui|uikit] QA_LOG=case1.log scripts/qa/ios-seed.sh <currency> <card_number> <cvv> [preferred_scheme] [authenticate]
+# Usage: [APP=swiftui|uikit] [PRESENTER=auto|host|unattached] QA_LOG=case1.log scripts/qa/ios-seed.sh <currency> <card_number> <cvv> [preferred_scheme] [authenticate]
 #   QA_LOG=case2.log scripts/qa/ios-seed.sh EUR 4556557955726624 123 visa true
 #   APP=uikit QA_LOG=case3.log scripts/qa/ios-seed.sh GBP 4024007189449340 456
+#   PRESENTER=host QA_LOG=case8.log scripts/qa/ios-seed.sh GBP 4024007189449340 456
 #
-# Both apps read the same settings keys. Needs the gr4vy CLI with an active sandbox profile
-# and the chosen app installed on the booted simulator. Never prints the token.
+# Both apps read the same settings keys, except PRESENTER, which only the SwiftUI app reads: how
+# it presents the 3DS challenge. auto (the default) resolves the top view controller, host uses a
+# SwiftUI view with gr4vyThreeDSHost(_:) attached, and unattached passes a presentation context
+# that no view has attached. Needs the gr4vy CLI with an active sandbox profile and the chosen app
+# installed on the booted simulator. Never prints the token.
 set -euo pipefail
 
 case "${APP:-swiftui}" in
   swiftui) BUNDLE=app.gr4vy.Gr4vy-SwiftUI-Sample-App ;;
   uikit) BUNDLE=app.gr4vy.Gr4vy-UIKit-Sample-App ;;
   *) echo "APP must be swiftui or uikit" >&2; exit 1 ;;
+esac
+case "${PRESENTER:-auto}" in
+  auto|host|unattached) ;;
+  *) echo "PRESENTER must be auto, host or unattached" >&2; exit 1 ;;
 esac
 CURRENCY=$1; PAN=$2; CVV=$3; PREFERRED=${4:-}; AUTHENTICATE=${5:-true}
 xcrun simctl get_app_container booted "$BUNDLE" > /dev/null || { echo "$BUNDLE isn't installed on a booted simulator" >&2; exit 1; }
@@ -43,9 +51,10 @@ w fields_expiration_date -string "01/30"
 w fields_security_code -string "$CVV"
 w fields_authenticate -bool "$AUTHENTICATE"
 w fields_preferred_scheme -string "$PREFERRED"
+w fields_challenge_presenter -string "${PRESENTER:-auto}"
 
 nohup xcrun simctl launch --console-pty --terminate-running-process booted "$BUNDLE" > "${QA_LOG:-/dev/null}" 2>&1 &
 LAUNCH=$!
 sleep 2
 kill -0 "$LAUNCH" 2>/dev/null || { echo "App launch failed${QA_LOG:+, see $QA_LOG}" >&2; exit 1; }
-echo "session=$SESSION app=${APP:-swiftui} currency=$CURRENCY card=${PAN:0:6}… preferred='$PREFERRED' authenticate=$AUTHENTICATE log=${QA_LOG:-none}"
+echo "session=$SESSION app=${APP:-swiftui} currency=$CURRENCY card=${PAN:0:6}… preferred='$PREFERRED' authenticate=$AUTHENTICATE presenter=${PRESENTER:-auto} log=${QA_LOG:-none}"

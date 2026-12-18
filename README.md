@@ -35,6 +35,7 @@ A [SwiftUI client app](https://github.com/gr4vy/gr4vy-swift-client-app) and [UIK
   - [List buyer's payment methods](#list-buyers-payment-methods)
 - [3D Secure Authentication](#3d-secure-authentication)
   - [Overview](#overview)
+  - [Presenting the challenge from SwiftUI](#presenting-the-challenge-from-swiftui)
   - [Customizing the 3DS UI](#customizing-the-3ds-ui)
 - [Error Handling](#error-handling)
   - [Example](#example-1)
@@ -65,7 +66,7 @@ Add the following to your `Package.swift` file:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/gr4vy/gr4vy-swift.git", from: "2.0.0")
+    .package(url: "https://github.com/gr4vy/gr4vy-swift.git", from: "2.1.0")
 ]
 ```
 <!-- End SDK Installation [installation] -->
@@ -353,7 +354,7 @@ gr4vy.tokenize(
 **Parameters:**
 - `checkoutSessionId`: The checkout session ID from Gr4vy
 - `cardData`: The payment method data to tokenize
-- `viewController`: (Optional) The view controller to present the 3DS challenge. If not provided, the SDK will automatically resolve the topmost view controller
+- `viewController`: (Optional) The view controller to present the 3DS challenge. If not provided, the SDK will automatically resolve the topmost view controller. In SwiftUI, pass `presentationContext` instead (see [Presenting the challenge from SwiftUI](#presenting-the-challenge-from-swiftui))
 - `sdkMaxTimeoutMinutes`: Maximum time for 3DS authentication in minutes (default: 5)
 - `authenticate`: This controls if we should attempt to authenticate the card data (default: false)
 - `uiCustomization`: (Optional) UI customization for the 3DS challenge screen
@@ -524,6 +525,35 @@ The SDK provides support for 3D Secure (3DS) authentication, and handles flows a
 
 The authentication result includes a transaction status code that indicates the outcome.
 
+### Presenting the challenge from SwiftUI
+
+In a SwiftUI app, let a view present the challenge instead of a view controller. Keep a `Gr4vyThreeDSPresentationContext` with `@StateObject`, attach it with `gr4vyThreeDSHost(_:)` to a view that stays on screen while the challenge runs, and pass it to `tokenize`. Attach it above your `NavigationStack` or `TabView`, not to a screen that can be popped.
+
+```swift
+struct CheckoutRoot: View {
+    @StateObject private var threeDSContext = Gr4vyThreeDSPresentationContext()
+
+    var body: some View {
+        NavigationStack {
+            PaymentView()
+        }
+        .gr4vyThreeDSHost(threeDSContext)
+        .environmentObject(threeDSContext)
+    }
+}
+
+// In PaymentView, with @EnvironmentObject var threeDSContext: Gr4vyThreeDSPresentationContext
+let result = try await gr4vy.tokenize(
+    checkoutSessionId: "session_123",
+    cardData: cardData,
+    presentationContext: threeDSContext,
+    sdkMaxTimeoutMinutes: 5,
+    authenticate: true
+)
+```
+
+The parameters and result are the same as the view controller variants, and there's a completion handler variant too. If no view on screen has `gr4vyThreeDSHost(_:)` attached for the context, or the context is already presenting a challenge, `tokenize` throws `Gr4vyError.uiContextError`. `isPresenting` tells you whether the context is presenting a challenge.
+
 ### Customizing the 3DS UI
 
 You can customize the appearance of the 3DS challenge screen to match your app's design. The SDK supports separate customizations for light and dark modes.
@@ -664,7 +694,7 @@ By default, an API error will throw a `Gr4vyError` exception. The SDK provides e
 | `networkError`           | Network connectivity issues |
 | `decodingError`          | JSON decoding failed     |
 | `threeDSError`           | 3D Secure authentication error |
-| `uiContextError`         | UI context resolution error |
+| `uiContextError`         | UI context resolution error, or no SwiftUI host can present the 3DS challenge |
 | `tokenizeInProgress`     | A 3DS `tokenize` is already running for this checkout session |
 
 ### Upgrading to 2.0.0

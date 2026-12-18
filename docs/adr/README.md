@@ -18,5 +18,6 @@ Decisions that are hard to reverse, would surprise a new reader, and came out of
 | 2026-11-18 | [0012](0012-merge-gate-leaves-trust-boundaries-to-a-person.md): The merge gate approves SDK feature code, and a person reviews the trust boundaries |
 | 2026-11-27 | [0013](0013-debug-mode-logs-no-bodies.md): Debug mode logs no request or response bodies |
 | 2026-11-27 | [0014](0014-second-tokenize-for-a-session-fails-fast.md): A second 3DS `tokenize` for the same checkout session fails fast |
+| 2026-12-15 | [0015](0015-swiftui-presents-the-challenge-through-a-host.md): A SwiftUI app presents the 3DS challenge through a host view, using the 3DS SDK's own SwiftUI support |
 
 New ADRs: next free number, `status` and `date` frontmatter, and the format in the existing files. No customer names or internal links: this repo is public.

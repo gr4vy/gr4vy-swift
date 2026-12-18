@@ -43,6 +43,23 @@ final class Gr4vy3DSService {
     
     private let checkoutSessionService: Gr4vyCheckoutSessionService
 
+    /// Starts a challenge in a SwiftUI host. A seam for tests: Netcetera's `doChallenge(…using:)` is an
+    /// extension method, so a fake `Transaction` can't stand in for it.
+    var startSwiftUIChallenge: @MainActor (
+        Transaction,
+        ChallengeParameters,
+        ChallengeStatusReceiver,
+        Int,
+        ThreeDSPresentationContext
+    ) async throws -> Void = { transaction, params, receiver, timeOut, context in
+        try await transaction.doChallenge(
+            challengeParameters: params,
+            challengeStatusReceiver: receiver,
+            timeOut: timeOut,
+            using: context
+        )
+    }
+
     // MARK: - Initializers
     
     /// Initialize service with Gr4vy setup configuration
@@ -181,10 +198,41 @@ final class Gr4vy3DSService {
         uiCustomization: Gr4vyThreeDSUiCustomizationMap? = nil,
         preferredScheme: String? = nil
     ) async throws -> Gr4vyTokenizeResult {
+        try await tokenize(
+            checkoutSessionId: checkoutSessionId,
+            cardData: cardData,
+            presenter: .viewController(viewController),
+            sdkMaxTimeoutMinutes: sdkMaxTimeoutMinutes,
+            authenticate: authenticate,
+            uiCustomization: uiCustomization,
+            preferredScheme: preferredScheme
+        )
+    }
+
+    /// Tokenizes payment card data with 3D Secure authentication using async/await
+    /// - Parameters:
+    ///   - checkoutSessionId: Unique checkout session identifier
+    ///   - cardData: Payment card data to tokenize and authenticate
+    ///   - presenter: Where to present the 3DS challenge UI
+    ///   - sdkMaxTimeoutMinutes: Maximum timeout for 3DS challenge in minutes
+    ///   - authenticate: If we should authenticate the user
+    ///   - uiCustomization: Optional UI customization for 3DS challenge
+    ///   - preferredScheme: Optional card scheme to run 3DS on (sent as `preferredScheme` to versioning). Only used when `authenticate` is true.
+    /// - Returns: Gr4vyTokenizeResult containing authentication status and transaction details
+    /// - Throws: Gr4vyError if authentication fails or other errors occur
+    func tokenize(
+        checkoutSessionId: String,
+        cardData: Gr4vyCardData,
+        presenter: Gr4vyThreeDSPresenter,
+        sdkMaxTimeoutMinutes: Int,
+        authenticate: Bool,
+        uiCustomization: Gr4vyThreeDSUiCustomizationMap? = nil,
+        preferredScheme: String? = nil
+    ) async throws -> Gr4vyTokenizeResult {
         try await performTokenization(
             checkoutSessionId: checkoutSessionId,
             cardData: cardData,
-            viewController: viewController,
+            presenter: presenter,
             sdkMaxTimeoutMinutes: sdkMaxTimeoutMinutes,
             authenticate: authenticate,
             uiCustomization: uiCustomization,
@@ -212,12 +260,44 @@ final class Gr4vy3DSService {
         preferredScheme: String? = nil,
         completion: @escaping (Result<Gr4vyTokenizeResult, Error>) -> Void
     ) {
+        tokenize(
+            checkoutSessionId: checkoutSessionId,
+            cardData: cardData,
+            presenter: .viewController(viewController),
+            sdkMaxTimeoutMinutes: sdkMaxTimeoutMinutes,
+            authenticate: authenticate,
+            uiCustomization: uiCustomization,
+            preferredScheme: preferredScheme,
+            completion: completion
+        )
+    }
+
+    /// Tokenizes payment card data with 3D Secure authentication using completion handler
+    /// - Parameters:
+    ///   - checkoutSessionId: Unique checkout session identifier
+    ///   - cardData: Payment card data to tokenize and authenticate
+    ///   - presenter: Where to present the 3DS challenge UI
+    ///   - sdkMaxTimeoutMinutes: Maximum timeout for 3DS challenge in minutes
+    ///   - authenticate: If we should authenticate the user
+    ///   - uiCustomization: Optional UI customization for 3DS challenge
+    ///   - preferredScheme: Optional card scheme to run 3DS on (sent as `preferredScheme` to versioning). Only used when `authenticate` is true.
+    ///   - completion: Result callback with Gr4vyTokenizeResult on success or Error on failure
+    func tokenize(
+        checkoutSessionId: String,
+        cardData: Gr4vyCardData,
+        presenter: Gr4vyThreeDSPresenter,
+        sdkMaxTimeoutMinutes: Int,
+        authenticate: Bool,
+        uiCustomization: Gr4vyThreeDSUiCustomizationMap? = nil,
+        preferredScheme: String? = nil,
+        completion: @escaping (Result<Gr4vyTokenizeResult, Error>) -> Void
+    ) {
         Task {
             do {
                 let result = try await performTokenization(
                     checkoutSessionId: checkoutSessionId,
                     cardData: cardData, 
-                    viewController: viewController,
+                    presenter: presenter,
                     sdkMaxTimeoutMinutes: sdkMaxTimeoutMinutes,
                     authenticate: authenticate,
                     uiCustomization: uiCustomization,
@@ -238,7 +318,7 @@ final class Gr4vy3DSService {
     ///   - versioningResponse: Response from versioning API call
     ///   - sdkMaxTimeoutMinutes: Maximum timeout for 3DS challenge in minutes
     ///   - uiCustomization: Optional UI customization for 3DS challenge
-    ///   - viewController: View controller to present 3DS challenge UI
+    ///   - presenter: Where to present the 3DS challenge UI
     /// - Returns: Gr4vyTokenizeResult containing authentication status and transaction details
     /// - Throws: Gr4vyError if authentication fails or other errors occur
     private func performThreeDSAuthentication(
@@ -246,7 +326,7 @@ final class Gr4vy3DSService {
         versioningResponse: Gr4vyVersioningResponse,
         sdkMaxTimeoutMinutes: Int,
         uiCustomization: Gr4vyThreeDSUiCustomizationMap?,
-        viewController: UIViewController
+        presenter: Gr4vyThreeDSPresenter
     ) async throws -> Gr4vyTokenizeResult {
         Gr4vyLogger.debug("Initializing 3DS SDK")
 
@@ -355,7 +435,7 @@ final class Gr4vy3DSService {
             let challengeResult = try await performChallengeFlow(
                 challenge: challenge, 
                 transaction: transaction, 
-                in: viewController, 
+                in: presenter,
                 timeoutMinutes: sdkMaxTimeoutMinutes
             )
             
@@ -394,7 +474,7 @@ final class Gr4vy3DSService {
     /// - Parameters:
     ///   - checkoutSessionId: Unique checkout session identifier
     ///   - cardData: Payment card data to tokenize and authenticate
-    ///   - viewController: View controller to present 3DS challenge UI
+    ///   - presenter: Where to present the 3DS challenge UI
     ///   - sdkMaxTimeoutMinutes: Maximum timeout for 3DS challenge in minutes
     ///   - authenticate: If we should authenticate the user
     ///   - uiCustomization: Optional UI customization for 3DS challenge
@@ -404,7 +484,7 @@ final class Gr4vy3DSService {
     private func performTokenization(
         checkoutSessionId: String,
         cardData: Gr4vyCardData,
-        viewController: UIViewController,
+        presenter: Gr4vyThreeDSPresenter,
         sdkMaxTimeoutMinutes: Int,
         authenticate: Bool,
         uiCustomization: Gr4vyThreeDSUiCustomizationMap?,
@@ -447,7 +527,7 @@ final class Gr4vy3DSService {
             versioningResponse: versioningResponse,
             sdkMaxTimeoutMinutes: sdkMaxTimeoutMinutes,
             uiCustomization: uiCustomization,
-            viewController: viewController
+            presenter: presenter
         )
     }
 
@@ -469,7 +549,7 @@ final class Gr4vy3DSService {
     /// - Parameters:
     ///   - challenge: Challenge information from the authentication response
     ///   - transaction: Active 3DS transaction
-    ///   - viewController: View controller to present challenge UI
+    ///   - presenter: Where to present the challenge UI
     ///   - timeoutMinutes: Challenge timeout in minutes
     /// - Returns: Tuple containing status code and transaction ID
     /// - Throws: Gr4vyError if challenge fails
@@ -480,20 +560,27 @@ final class Gr4vy3DSService {
     func performChallengeFlow(
         challenge: Gr4vyChallengeResponse, 
         transaction: Transaction, 
-        in viewController: UIViewController, 
+        in presenter: Gr4vyThreeDSPresenter,
         timeoutMinutes: Int
     ) async throws -> (statusCode: String?, transactionId: String?, hasCancelled: Bool, hasTimedOut: Bool) {
         let params = Self.prepareChallengeParameters(challenge, transaction: transaction)
 
         return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<(statusCode: String?, transactionId: String?, hasCancelled: Bool, hasTimedOut: Bool), Error>) in
-            let receiver = ChallengeReceiver(onComplete: { result in
+            // The receiver can fire before the SDK call throws; only the first event may resume.
+            let resumed = OSAllocatedUnfairLock(initialState: false)
+            let finish: (Result<ChallengeResult, Error>) -> Void = { result in
+                guard resumed.withLock({ wasResumed in
+                    defer { wasResumed = true }
+                    return !wasResumed
+                }) else { return }
                 switch result {
                 case .success(let challengeResult):
                     continuation.resume(returning: (statusCode: challengeResult.statusCode, transactionId: challengeResult.transactionId, hasCancelled: challengeResult.hasCancelled, hasTimedOut: challengeResult.hasTimedOut))
                 case .failure(let error):
                     continuation.resume(throwing: error)
                 }
-            })
+            }
+            let receiver = ChallengeReceiver(onComplete: finish)
             
             // Store receiver to prevent deallocation during challenge
             self.challengeReceiver = receiver
@@ -511,20 +598,69 @@ final class Gr4vy3DSService {
                         Gr4vyLogger.debug("Progress dialog unavailable: \(error.localizedDescription)")
                     }
 
-                    try await transaction.doChallenge(
-                        challengeParameters: params,
-                        challengeStatusReceiver: receiver,
-                        timeOut: timeoutMinutes,
-                        inViewController: viewController
-                    )
+                    try await self.startChallenge(transaction, params: params, receiver: receiver, timeoutMinutes: timeoutMinutes, presenter: presenter)
                 } catch {
-                    continuation.resume(throwing: error)
+                    // No challenge replaced the progress view, so stop it here
+                    self.progressView?.stop()
+                    self.progressView = nil
+                    finish(.failure(error))
                 }
+            }
+        }
+    }
+
+    /// Starts the challenge on the view controller or in the SwiftUI host
+    @MainActor
+    private func startChallenge(
+        _ transaction: Transaction,
+        params: ChallengeParameters,
+        receiver: ChallengeStatusReceiver,
+        timeoutMinutes: Int,
+        presenter: Gr4vyThreeDSPresenter
+    ) async throws {
+        switch presenter {
+        case .viewController(let viewController):
+            try await transaction.doChallenge(
+                challengeParameters: params,
+                challengeStatusReceiver: receiver,
+                timeOut: timeoutMinutes,
+                inViewController: viewController
+            )
+        case .swiftUI(let context):
+            do {
+                try await startSwiftUIChallenge(transaction, params, receiver, timeoutMinutes, context.threeDSContext)
+            } catch {
+                throw Self.presentationError(from: error)
             }
         }
     }
     
     // MARK: - Static Helper Methods
+
+    /// Netcetera's errors for a SwiftUI host or context that can't present the challenge, as
+    /// `Gr4vyError.uiContextError`. Any other error is returned unchanged.
+    static func presentationError(from error: Error) -> Error {
+        let nsError = error as NSError
+        guard nsError.domain == netceteraErrorDomain,
+              let reason = nsError.localizedFailureReason,
+              let code = ThreeDS2ErrorCode(rawValue: reason) else {
+            return error
+        }
+        switch code {
+        case .presentationHostNotAttached:
+            return Gr4vyError.uiContextError("No view has gr4vyThreeDSHost(_:) attached for this presentation context")
+        case .presentationHostNotVisible:
+            return Gr4vyError.uiContextError("The view with gr4vyThreeDSHost(_:) attached isn't on screen")
+        case .presentationContextUnavailable:
+            return Gr4vyError.uiContextError("The 3DS presentation context is unavailable")
+        case .challengeAlreadyInProgress:
+            return Gr4vyError.uiContextError("A 3DS challenge is already being presented from this presentation context")
+        default:
+            return error
+        }
+    }
+
+    private static let netceteraErrorDomain = "com.netcetera.ThreeDS-SDK"
     
     /// Prepares challenge parameters from challenge info and transaction
     /// - Parameters:
@@ -544,6 +680,14 @@ final class Gr4vy3DSService {
 }
 
 // MARK: - Challenge Types
+
+/// Where the 3DS challenge UI is presented
+enum Gr4vyThreeDSPresenter {
+    /// Presented modally on a view controller
+    case viewController(UIViewController)
+    /// Presented by the SwiftUI view that has `gr4vyThreeDSHost(_:)` attached
+    case swiftUI(Gr4vyThreeDSPresentationContext)
+}
 
 /// Result of a 3DS challenge flow
 ///

@@ -1,13 +1,13 @@
 {
-  "originHash" : "0f3baa730cb31487893f5bdde7a9afbef2cfaeac1ba914e8f1278af43fbfabe0",
+  "originHash" : "fe5366fba4604595b7715c826b8f20d8c4c3d9045bcc9bf64d9969e33b44217d",
   "pins" : [
     {
       "identity" : "ios-3ds-sdk-spm",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/netceteragroup/ios-3ds-sdk-spm.git",
       "state" : {
-        "revision" : "c831f660e84b2f4f09a728534f1764c5e7b78994",
-        "version" : "2.7.01"
+        "revision" : "a7b6d70edf2971b80960c4529ca51c92466989eb",
+        "version" : "2.7.10"
       }
     }
   ],

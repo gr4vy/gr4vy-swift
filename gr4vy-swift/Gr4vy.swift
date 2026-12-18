@@ -329,6 +329,79 @@ extension Gr4vy {
             )
         }
     }
+
+    /// Securely tokenizes payment method data with 3D Secure authentication support using async/await.
+    ///
+    /// This method handles both frictionless and challenge authentication flows automatically.
+    /// The 3DS challenge UI (if required) is presented by the SwiftUI view that has `gr4vyThreeDSHost(_:)` attached for `presentationContext`.
+    ///
+    /// - Parameters:
+    ///   - checkoutSessionId: Unique identifier for the checkout session from Gr4vy
+    ///   - cardData: Payment method data to be securely tokenized
+    ///   - presentationContext: Context attached with `gr4vyThreeDSHost(_:)` to a view that stays on screen while the challenge runs
+    ///   - sdkMaxTimeoutMinutes: Maximum time for 3DS authentication in minutes
+    ///   - authenticate: This controls if we should attempt to authenticate the card data (default: false)
+    ///   - uiCustomization: Optional UI customization for the 3DS challenge screen
+    ///   - preferredScheme: Optional Gr4vy scheme ID the cardholder chose on a co-badged card (e.g. "carte-bancaire"). 3DS runs on this scheme. If the card doesn't carry it, Gr4vy uses the card's primary scheme. If the scheme isn't set up for 3DS, or isn't a Gr4vy scheme ID, the result has `authentication.attempted == false`. Omit or pass nil to keep the default behaviour. Only used when `authenticate` is true.
+    /// - Returns: `Gr4vyTokenizeResult` containing tokenization status and authentication details
+    /// - Throws: `Gr4vyError.uiContextError` if no view on screen has `gr4vyThreeDSHost(_:)` attached for `presentationContext`, or it is already presenting a challenge
+    /// - SeeAlso: `Gr4vyThreeDSPresentationContext` and `gr4vyThreeDSHost(_:)`
+    public func tokenize(
+        checkoutSessionId: String,
+        cardData: Gr4vyCardData,
+        presentationContext: Gr4vyThreeDSPresentationContext,
+        sdkMaxTimeoutMinutes: Int,
+        authenticate: Bool = false,
+        uiCustomization: Gr4vyThreeDSUiCustomizationMap? = nil,
+        preferredScheme: String? = nil
+    ) async throws -> Gr4vyTokenizeResult {
+        try await threeDS.tokenize(
+            checkoutSessionId: checkoutSessionId,
+            cardData: cardData,
+            presenter: .swiftUI(presentationContext),
+            sdkMaxTimeoutMinutes: sdkMaxTimeoutMinutes,
+            authenticate: authenticate,
+            uiCustomization: uiCustomization,
+            preferredScheme: preferredScheme
+        )
+    }
+
+    /// Securely tokenizes payment method data with 3D Secure authentication support using completion callbacks.
+    ///
+    /// This method handles both frictionless and challenge authentication flows automatically.
+    /// The 3DS challenge UI (if required) is presented by the SwiftUI view that has `gr4vyThreeDSHost(_:)` attached for `presentationContext`.
+    ///
+    /// - Parameters:
+    ///   - checkoutSessionId: Unique identifier for the checkout session from Gr4vy
+    ///   - cardData: Payment method data to be securely tokenized
+    ///   - presentationContext: Context attached with `gr4vyThreeDSHost(_:)` to a view that stays on screen while the challenge runs
+    ///   - sdkMaxTimeoutMinutes: Maximum time for 3DS authentication in minutes (default: 5)
+    ///   - authenticate: This controls if we should attempt to authenticate the card data (default: false)
+    ///   - uiCustomization: Optional UI customization for the 3DS challenge screen
+    ///   - preferredScheme: Optional Gr4vy scheme ID the cardholder chose on a co-badged card (e.g. "carte-bancaire"). 3DS runs on this scheme. If the card doesn't carry it, Gr4vy uses the card's primary scheme. If the scheme isn't set up for 3DS, or isn't a Gr4vy scheme ID, the result has `authentication.attempted == false`. Omit or pass nil to keep the default behaviour. Only used when `authenticate` is true.
+    ///   - completion: Result callback with tokenization result or error. May return `Gr4vyError.uiContextError` if no view on screen has `gr4vyThreeDSHost(_:)` attached for `presentationContext`, or it is already presenting a challenge
+    /// - SeeAlso: `tokenize(checkoutSessionId:cardData:presentationContext:sdkMaxTimeoutMinutes:authenticate:uiCustomization:preferredScheme:)` for async/await version
+    public func tokenize(
+        checkoutSessionId: String,
+        cardData: Gr4vyCardData,
+        presentationContext: Gr4vyThreeDSPresentationContext,
+        sdkMaxTimeoutMinutes: Int = 5,
+        authenticate: Bool = false,
+        uiCustomization: Gr4vyThreeDSUiCustomizationMap? = nil,
+        preferredScheme: String? = nil,
+        completion: @escaping (Result<Gr4vyTokenizeResult, Error>) -> Void
+    ) {
+        threeDS.tokenize(
+            checkoutSessionId: checkoutSessionId,
+            cardData: cardData,
+            presenter: .swiftUI(presentationContext),
+            sdkMaxTimeoutMinutes: sdkMaxTimeoutMinutes,
+            authenticate: authenticate,
+            uiCustomization: uiCustomization,
+            preferredScheme: preferredScheme,
+            completion: completion
+        )
+    }
 }
 
 // MARK: - Server Configuration
@@ -406,7 +479,8 @@ public enum Gr4vyError: Error, LocalizedError, Equatable {
     /// UI context resolution error.
     ///
     /// This error occurs when the SDK cannot resolve a presenting view controller
-    /// for displaying UI components (e.g., 3DS challenge screens).
+    /// for displaying UI components (e.g., 3DS challenge screens), or when no view on screen
+    /// has `gr4vyThreeDSHost(_:)` attached for the `Gr4vyThreeDSPresentationContext` passed to `tokenize`.
     ///
     /// - Parameter message: Detailed error description for debugging
     case uiContextError(String)
