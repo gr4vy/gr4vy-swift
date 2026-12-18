@@ -150,6 +150,14 @@ _Avoid_: step-up
 An issuer's screen, drawn natively by the 3DS SDK, where the cardholder answers the challenge.
 _Avoid_: 3DS popup, 3DS web view, OTP screen
 
+**SwiftUI host**:
+The SwiftUI view, with `gr4vyThreeDSHost(_:)` attached, that presents the challenge screen in a SwiftUI app. It must stay on screen while the challenge runs.
+_Avoid_: presenter (in prose), host controller
+
+**Presentation context**:
+The `Gr4vyThreeDSPresentationContext` that a SwiftUI app attaches to its SwiftUI host and passes to `tokenize`, so the challenge screen appears in that host.
+_Avoid_: 3DS context, UI context (`uiContextError` covers more than this)
+
 **Challenge timeout**:
 How long the cardholder has to finish a challenge, at least five minutes.
 _Avoid_: SDK timeout, request timeout (both mean the HTTP timeout)
