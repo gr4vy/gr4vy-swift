@@ -77,6 +77,19 @@ jobs:
             exit 1
           fi
 
+      - name: Check the changelog has this version
+        if: steps.version.outputs.release == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          NOTES=$(scripts/changelog-section.sh "$VERSION")
+          {
+            echo "## Release notes for $VERSION"
+            echo
+            echo "$NOTES"
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: List what this release ships
         if: steps.version.outputs.release == 'true'
         env:
@@ -145,8 +158,15 @@ jobs:
       name: release
       deployment: false
     permissions:
+      contents: read
       id-token: write
     steps:
+      - name: Check out the release commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          persist-credentials: false
+
       - name: Get a release token from Octo STS
         id: octo-sts
         uses: octo-sts/action@f603d3be9d8dd9871a265776e625a27b00effe05 # v1.1.1
@@ -179,8 +199,19 @@ jobs:
           fi
           PRERELEASE=()
           if [[ $VERSION == *-* ]]; then PRERELEASE=(--prerelease); fi
+          NOTES=$(mktemp)
+          {
+            scripts/changelog-section.sh "$VERSION"
+            echo
+            echo "<details>"
+            echo "<summary>Pull requests in this release</summary>"
+            echo
+            gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$VERSION" -f target_commitish="$SHA" --jq .body
+            echo
+            echo "</details>"
+          } > "$NOTES"
           gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "$VERSION" --generate-notes "${PRERELEASE[@]}"
+            --title "$VERSION" --notes-file "$NOTES" "${PRERELEASE[@]}"
 
   notify:
     needs: [prepare, release]
