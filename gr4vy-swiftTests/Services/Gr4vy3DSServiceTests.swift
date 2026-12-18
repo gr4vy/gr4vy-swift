@@ -1295,6 +1295,13 @@ final class Gr4vy3DSServiceTests: XCTestCase {
             in: .viewController(UIViewController()),
             timeoutMinutes: 5
         )
+        // Wait for the catch to finish, so a second resume would crash inside this test
+        let stopped = expectation(description: "progress dialog stopped")
+        Task { @MainActor in
+            while fakeTransaction.progressDialog?.stopCalled != true { await Task.yield() }
+            stopped.fulfill()
+        }
+        await fulfillment(of: [stopped], timeout: 5)
 
         // Then
         XCTAssertTrue(result.hasCancelled)
