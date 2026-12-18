@@ -1185,13 +1185,6 @@ final class Gr4vy3DSServiceTests: XCTestCase {
     // `Transaction` is an SDK protocol, so `FakeTransaction` (Helpers.swift) can
     // stand in for a real 3DS transaction and drive `performChallengeFlow`
     // through its async paths without a live SDK instance.
-    //
-    // Not covered here: `doChallenge` throwing *after* the receiver has already
-    // resumed the continuation. That's the double-resume risk raised in review,
-    // but triggering it crashes the process (a Swift concurrency continuation
-    // misuse is a fatal trap, not a catchable error) rather than failing a test
-    // cleanly — so it isn't safe to assert on until the production code adds a
-    // resume-once guard.
 
     func testPerformChallengeFlowReturnsCancelledResult() async throws {
         // Given
@@ -1278,6 +1271,33 @@ final class Gr4vy3DSServiceTests: XCTestCase {
                 XCTFail("Expected .threeDSError, got \(error)")
             }
         }
+    }
+
+    func testPerformChallengeFlowKeepsTheReceiverResultWhenDoChallengeThrowsAfterIt() async throws {
+        // Given
+        let fakeTransaction = FakeTransaction()
+        fakeTransaction.doChallengeBehavior = { receiver in
+            receiver.cancelled()
+            throw Gr4vyError.threeDSError("thrown after the receiver fired")
+        }
+        let challenge = Gr4vyChallengeResponse(
+            serverTransactionId: "server_txn",
+            acsTransactionId: "acs_txn",
+            acsReferenceNumber: "acs_ref",
+            acsRenderingType: nil,
+            acsSignedContent: "signed_content"
+        )
+
+        // When
+        let result = try await threeDSService.performChallengeFlow(
+            challenge: challenge,
+            transaction: fakeTransaction,
+            in: .viewController(UIViewController()),
+            timeoutMinutes: 5
+        )
+
+        // Then
+        XCTAssertTrue(result.hasCancelled)
     }
 
     func testPerformChallengeFlowPropagatesDoChallengeThrowingDirectly() async throws {

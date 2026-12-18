@@ -566,14 +566,21 @@ final class Gr4vy3DSService {
         let params = Self.prepareChallengeParameters(challenge, transaction: transaction)
 
         return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<(statusCode: String?, transactionId: String?, hasCancelled: Bool, hasTimedOut: Bool), Error>) in
-            let receiver = ChallengeReceiver(onComplete: { result in
+            // The receiver can fire before the SDK call throws; only the first event may resume.
+            let resumed = OSAllocatedUnfairLock(initialState: false)
+            let finish: (Result<ChallengeResult, Error>) -> Void = { result in
+                guard resumed.withLock({ wasResumed in
+                    defer { wasResumed = true }
+                    return !wasResumed
+                }) else { return }
                 switch result {
                 case .success(let challengeResult):
                     continuation.resume(returning: (statusCode: challengeResult.statusCode, transactionId: challengeResult.transactionId, hasCancelled: challengeResult.hasCancelled, hasTimedOut: challengeResult.hasTimedOut))
                 case .failure(let error):
                     continuation.resume(throwing: error)
                 }
-            })
+            }
+            let receiver = ChallengeReceiver(onComplete: finish)
             
             // Store receiver to prevent deallocation during challenge
             self.challengeReceiver = receiver
@@ -596,7 +603,7 @@ final class Gr4vy3DSService {
                     // No challenge replaced the progress view, so stop it here
                     self.progressView?.stop()
                     self.progressView = nil
-                    continuation.resume(throwing: error)
+                    finish(.failure(error))
                 }
             }
         }
