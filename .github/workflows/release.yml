@@ -158,6 +158,7 @@ jobs:
       name: release
       deployment: false
     permissions:
+      contents: read
       id-token: write
     steps:
       - name: Check out the release commit
